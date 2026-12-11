@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space Explorer — Deep Range Expedition</title>
+<style>
+  :root{
+    --bg:#03060f;
+    --panel:rgba(9,17,36,.74);
+    --panel-2:rgba(12,22,46,.9);
+    --stroke:rgba(96,158,255,.18);
+    --stroke-2:rgba(96,158,255,.35);
+    --text:#dbe8ff;
+    --dim:#7f95bb;
+    --dim-2:#54688c;
+    --accent:#4ea8ff;
+    --fuel:#ff9f45;
+    --oxygen:#35d6e8;
+    --energy:#b06bff;
+    --good:#4ce0a0;
+    --bad:#ff5470;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  html,body{height:100%}
+
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:"SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- background ---------- */
+  #stars{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  #stars i{position:absolute;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(170,210,255,.9);animation:twinkle 5s ease-in-out infinite}
+  @keyframes twinkle{0%,100%{opacity:.15;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
+
+  .nebula{
+    position:fixed;inset:-10%;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(46% 38% at 18% 12%, rgba(64,86,255,.20), transparent 70%),
+      radial-gradient(38% 32% at 84% 22%, rgba(190,70,255,.15), transparent 72%),
+      radial-gradient(52% 40% at 50% 108%, rgba(0,150,220,.18), transparent 70%),
+      radial-gradient(30% 26% at 70% 70%, rgba(255,110,60,.07), transparent 70%);
+    filter:blur(24px);
+    animation:drift 34s ease-in-out infinite alternate;
+  }
+  @keyframes drift{from{transform:translate3d(-1.5%,-1%,0) scale(1.02)}to{transform:translate3d(1.5%,1.5%,0) scale(1.08)}}
+
+  .grid{
+    position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.16;
+    background-image:linear-gradient(rgba(90,150,255,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(90,150,255,.16) 1px,transparent 1px);
+    background-size:64px 64px;
+    mask-image:radial-gradient(ellipse 90% 80% at 50% 45%,#000 20%,transparent 88%);
+    -webkit-mask-image:radial-gradient(ellipse 90% 80% at 50% 45%,#000 20%,transparent 88%);
+  }
+
+  /* ---------- layout ---------- */
+  .app{
+    position:relative;z-index:2;
+    height:100%;
+    display:grid;
+    grid-template-rows:auto minmax(0,1fr) auto;
+    gap:12px;
+    padding:14px 18px 16px;
+    max-width:1560px;margin:0 auto;
+  }
+
+  /* ---------- HUD ---------- */
+  .hud{
+    display:flex;align-items:center;gap:26px;
+    padding:12px 18px;
+    background:linear-gradient(180deg,rgba(14,26,52,.86),rgba(8,14,30,.72));
+    border:1px solid var(--stroke);
+    border-radius:14px;
+    backdrop-filter:blur(14px);
+    box-shadow:0 10px 40px -18px rgba(0,0,0,.9), inset 0 1px 0 rgba(120,180,255,.08);
+  }
+
+  .brand{display:flex;align-items:center;gap:12px;min-width:250px}
+  .logo{
+    width:38px;height:38px;flex:none;border-radius:11px;
+    display:grid;place-items:center;font-size:19px;color:#9fd4ff;
+    background:radial-gradient(circle at 30% 25%,rgba(80,170,255,.34),rgba(10,30,70,.6));
+    border:1px solid rgba(110,190,255,.35);
+    box-shadow:0 0 22px rgba(60,140,255,.4),inset 0 0 16px rgba(80,180,255,.18);
+    animation:logoPulse 4s ease-in-out infinite;
+  }
+  @keyframes logoPulse{0%,100%{box-shadow:0 0 18px rgba(60,140,255,.32),inset 0 0 16px rgba(80,180,255,.14)}50%{box-shadow:0 0 34px rgba(80,170,255,.62),inset 0 0 20px rgba(80,180,255,.28)}}
+  .brand h1{font-size:15px;letter-spacing:.26em;font-weight:600;color:#eaf4ff}
+  .brand p{font-size:9.5px;letter-spacing:.2em;color:var(--dim-2);margin-top:3px;text-transform:uppercase}
+
+  .resources{display:flex;gap:20px;flex:1;justify-content:center;flex-wrap:wrap}
+  .res{width:min(180px,17vw);min-width:110px}
+  .res-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
+  .res-name{font-size:9.5px;letter-spacing:.18em;color:var(--dim);font-weight:600}
+  .res-val{font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.02em;transition:color .3s}
+  .res[data-res="fuel"]{--c:var(--fuel)}
+  .res[data-res="oxygen"]{--c:var(--oxygen)}
+  .res[data-res="energy"]{--c:var(--energy)}
+  .res .res-val{color:var(--c)}
+
+  .bar{height:7px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden;position:relative}
+  .bar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 13px,rgba(3,6,15,.55) 13px 15px);pointer-events:none}
+  .bar i{display:block;height:100%;border-radius:6px;transition:width .5s cubic-bezier(.4,0,.2,1)}
+  .res[data-res="fuel"] .bar i{background:linear-gradient(90deg,#ff6a00,#ffc46b);box-shadow:0 0 14px rgba(255,140,40,.65)}
+  .res[data-res="oxygen"] .bar i{background:linear-gradient(90deg,#0b8fbf,#5df0ff);box-shadow:0 0 14px rgba(53,214,232,.6)}
+  .res[data-res="energy"] .bar i{background:linear-gradient(90deg,#7a35ff,#c79bff);box-shadow:0 0 14px rgba(176,107,255,.6)}
+  .res.low .bar i{background:linear-gradient(90deg,#ff2d55,#ff7a90)!important;box-shadow:0 0 16px rgba(255,45,85,.8)!important;animation:blink 1s steps(2,end) infinite}
+  .res.low .res-val{color:#ff5470!important}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.42}}
+
+  .turn{
+    display:flex;flex-direction:column;align-items:center;gap:2px;
+    padding:6px 18px;border-radius:12px;flex:none;
+    background:rgba(30,60,120,.32);
+    border:1px solid rgba(100,170,255,.28);
+  }
+  .turn-label{font-size:8.5px;letter-spacing:.24em;color:var(--dim);font-weight:600}
+  .turn-val{font-family:var(--mono);display:flex;align-items:baseline;gap:1px}
+  .turn-val b{font-size:22px;color:#bfe0ff;line-height:1.1}
+  .turn-val em{font-style:normal;font-size:11px;color:var(--dim-2)}
+  .turn.urgent{border-color:rgba(255,84,112,.6);background:rgba(90,20,40,.4);animation:blink 1.1s steps(2,end) infinite}
+  .turn.urgent .turn-val b{color:#ff8fa3}
+
+  .btn-restart{
+    flex:none;cursor:pointer;
+    font-family:inherit;font-size:10px;letter-spacing:.16em;font-weight:700;
+    padding:9px 15px;border-radius:10px;color:#bcd8ff;
+    background:rgba(40,80,150,.28);
+    border:1px solid rgba(100,170,255,.34);
+    transition:.2s;text-transform:uppercase;
+  }
+  .btn-restart:hover{background:rgba(60,120,220,.45);color:#fff;box-shadow:0 0 20px rgba(80,160,255,.4);transform:translateY(-1px)}
+  .btn-restart:active{transform:translateY(0) scale(.98)}
+
+  /* ---------- main ---------- */
+  main{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:12px;min-height:0}
+
+  .map-wrap{
+    position:relative;min-height:0;
+    border:1px solid var(--stroke);border-radius:14px;
+    background:radial-gradient(ellipse 70% 60% at 50% 45%,rgba(20,44,96,.5),rgba(5,10,24,.72) 75%);
+    overflow:hidden;
+    box-shadow:inset 0 0 90px rgba(20,60,140,.28);
+  }
+  .map-wrap::before{
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+    background:linear-gradient(180deg,rgba(120,190,255,.05),transparent 30%,transparent 70%,rgba(0,0,0,.25));
+  }
+  svg#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  .route-info{
+    position:absolute;left:14px;bottom:12px;z-index:3;
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--dim);
+    background:rgba(6,12,26,.7);border:1px solid var(--stroke);
+    padding:6px 11px;border-radius:8px;backdrop-filter:blur(8px);
+    transition:color .2s,border-color .2s;white-space:nowrap;
+  }
+  .route-info b{color:#9fd4ff;font-weight:600}
+  .route-info.warn{color:#ffb0bd;border-color:rgba(255,84,112,.45)}
+
+  /* ---------- planets ---------- */
+  .planet{cursor:default;transition:opacity .3s}
+  .planet .body{transition:filter .3s,transform .3s;transform-origin:center}
+  .planet .label{font-size:12.5px;letter-spacing:.18em;fill:#c2d8f5;font-weight:600;text-anchor:middle;user-select:none;transition:fill .25s}
+  .planet .sub{font-size:8px;letter-spacing:.24em;fill:#4d6285;text-anchor:middle;user-select:none;transition:fill .25s}
+  .planet .ring{fill:none;stroke:rgba(120,200,255,.55);stroke-width:1.5;stroke-dasharray:5 7;opacity:0;transition:opacity .3s}
+  .planet .halo{fill:none;stroke:#6fd0ff;stroke-width:2;opacity:0}
+  .planet .sheen{pointer-events:none;opacity:.55}
+  .planet .art-mark{opacity:0;transition:opacity .35s}
+  .planet .art-mark text{font-size:11px;fill:#5df0c0;text-anchor:middle;font-weight:700}
+  .planet .art-mark circle{fill:rgba(20,60,50,.85);stroke:#4ce0a0;stroke-width:1}
+
+  .planet.reachable{cursor:pointer}
+  .planet.reachable .body{filter:brightness(1.18) saturate(1.1)}
+  .planet.reachable .ring{opacity:1;animation:spinRing 12s linear infinite}
+  .planet.reachable .label{fill:#eaf6ff}
+  .planet.reachable:hover .body{filter:brightness(1.4) saturate(1.2)}
+  .planet.reachable:hover .label{fill:#fff}
+  @keyframes spinRing{to{stroke-dashoffset:-240}}
+
+  .planet .halo{transform-box:fill-box;transform-origin:center}
+  .planet.current .halo{opacity:1;animation:haloPulse 2.4s ease-in-out infinite}
+  .planet.current .label{fill:#9fe4ff}
+  @keyframes haloPulse{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:.95;transform:scale(1.24)}}
+
+  .planet.visited .art-mark{opacity:1}
+  .planet.dim{opacity:.55}
+  .planet.deny .body{animation:deny .42s}
+  @keyframes deny{0%,100%{transform:translate(0,0)}20%{transform:translate(-5px,0)}55%{transform:translate(5px,0)}80%{transform:translate(-2px,0)}}
+
+  #routes{pointer-events:none}
+
+  /* ---------- side panel ---------- */
+  .side{display:flex;flex-direction:column;gap:12px;min-height:0}
+
+  .card{
+    border:1px solid var(--stroke);border-radius:14px;
+    background:linear-gradient(180deg,rgba(13,24,48,.8),rgba(6,11,26,.75));
+    padding:14px;backdrop-filter:blur(12px);
+    box-shadow:inset 0 1px 0 rgba(120,180,255,.06);
+  }
+  .card-head{
+    display:flex;align-items:center;justify-content:space-between;
+    font-size:9.5px;letter-spacing:.2em;color:var(--dim);font-weight:700;
+    padding-bottom:10px;margin-bottom:11px;border-bottom:1px solid rgba(96,158,255,.14);
+  }
+  .card-head .cnt{font-family:var(--mono);color:#9fd4ff;letter-spacing:0;font-size:11px}
+
+  .obj{display:flex;gap:9px;align-items:flex-start;margin-bottom:10px;font-size:11.5px;line-height:1.45;color:#b6c9e6}
+  .obj:last-child{margin-bottom:0}
+  .obj .dot{
+    flex:none;width:14px;height:14px;margin-top:1px;border-radius:4px;
+    border:1px solid rgba(120,180,255,.4);display:grid;place-items:center;
+    font-size:9px;color:#0a1220;transition:.3s;
+  }
+  .obj.done{color:#6f86a8;text-decoration:line-through;text-decoration-color:rgba(120,150,190,.5)}
+  .obj.done .dot{background:var(--good);border-color:var(--good);box-shadow:0 0 12px rgba(76,224,160,.6)}
+  .obj.done .dot::after{content:"✓"}
+  .obj .num{font-family:var(--mono);color:#9fd4ff;font-size:10.5px}
+
+  .artifacts{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+  .slot{
+    aspect-ratio:1;border-radius:9px;display:grid;place-items:center;
+    font-size:15px;color:#2c3f5e;
+    background:rgba(255,255,255,.025);
+    border:1px dashed rgba(120,180,255,.22);
+    transition:.35s;position:relative;
+  }
+  .slot.filled{
+    color:#7dffd4;border:1px solid rgba(76,224,160,.65);
+    background:radial-gradient(circle at 50% 30%,rgba(76,224,160,.24),rgba(10,40,35,.6));
+    box-shadow:0 0 18px rgba(76,224,160,.35),inset 0 0 12px rgba(76,224,160,.18);
+    animation:pop .45s cubic-bezier(.2,1.6,.4,1);
+  }
+  @keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.14)}100%{transform:scale(1);opacity:1}}
+
+  .art-names{margin-top:10px;display:flex;flex-direction:column;gap:4px;min-height:0}
+  .art-names div{font-size:10px;color:#7f9ac2;letter-spacing:.03em;display:flex;justify-content:space-between;gap:8px}
+  .art-names div span:last-child{color:#3f5578;font-size:9px;letter-spacing:.08em;flex:none}
+  .art-names .empty{color:#3f5578;font-style:italic}
+
+  .stat-row{display:flex;justify-content:space-between;font-size:10.5px;color:#7f95bb;margin-bottom:7px}
+  .stat-row:last-child{margin-bottom:0}
+  .stat-row b{font-family:var(--mono);color:#a8c6ec;font-weight:600}
+
+  /* ---------- event panel ---------- */
+  .panel{
+    position:relative;
+    border:1px solid var(--stroke);border-radius:14px;
+    background:linear-gradient(180deg,rgba(13,25,50,.92),rgba(6,11,26,.88));
+    padding:14px 18px 15px;
+    backdrop-filter:blur(14px);
+    box-shadow:0 -10px 40px -20px rgba(0,0,0,.9),inset 0 1px 0 rgba(120,180,255,.08);
+    min-height:172px;
+    display:flex;flex-direction:column;
+  }
+  .panel::before{
+    content:"";position:absolute;left:18px;right:18px;top:0;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(110,190,255,.6),transparent);
+  }
+
+  .panel-head{display:flex;align-items:center;gap:11px;margin-bottom:7px}
+  .panel-tag{
+    font-size:8.5px;letter-spacing:.2em;font-weight:700;padding:4px 9px;border-radius:5px;
+    background:rgba(80,150,255,.16);color:#7dc0ff;border:1px solid rgba(100,170,255,.3);
+    flex:none;text-transform:uppercase;
+  }
+  .panel-tag.danger{background:rgba(255,84,112,.16);color:#ff9aac;border-color:rgba(255,84,112,.4)}
+  .panel-tag.good{background:rgba(76,224,160,.14);color:#7dffd4;border-color:rgba(76,224,160,.4)}
+  .panel h2{font-size:15.5px;font-weight:600;letter-spacing:.02em;color:#e8f2ff}
+
+  .panel-body{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+  #eventText{font-size:12.5px;line-height:1.62;color:#a7bcd9;max-width:1000px;margin-bottom:12px}
+  #eventText.idle{color:#5e7495;font-style:italic}
+
+  .choices{display:flex;flex-wrap:wrap;gap:9px}
+  .choice{
+    cursor:pointer;font-family:inherit;text-align:left;
+    padding:9px 15px;border-radius:10px;font-size:11.5px;line-height:1.3;
+    color:#cfe2ff;background:rgba(40,80,150,.22);
+    border:1px solid rgba(100,170,255,.3);
+    transition:.18s;position:relative;overflow:hidden;
+    display:flex;flex-direction:column;gap:3px;
+  }
+  .choice .c-main{font-weight:600;letter-spacing:.01em}
+  .choice .c-cost{font-family:var(--mono);font-size:9px;letter-spacing:.04em;color:#6f88ab}
+  .choice:hover{background:rgba(60,120,220,.4);border-color:rgba(130,200,255,.7);color:#fff;transform:translateY(-2px);box-shadow:0 8px 24px -10px rgba(60,140,255,.9)}
+  .choice:hover .c-cost{color:#a8c8ec}
+  .choice:active{transform:translateY(0) scale(.99)}
+  .choice.risky{border-color:rgba(255,150,80,.4)}
+  .choice.risky:hover{background:rgba(180,90,40,.4);border-color:rgba(255,170,100,.75);box-shadow:0 8px 24px -10px rgba(255,140,60,.9)}
+  .choice.risky .c-cost{color:#b98a5f}
+  .choice.continue{background:rgba(76,224,160,.16);border-color:rgba(76,224,160,.5);color:#8dffd8;font-weight:700;letter-spacing:.1em;font-size:10.5px;padding:10px 22px}
+  .choice.continue:hover{background:rgba(76,224,160,.3);box-shadow:0 8px 24px -10px rgba(76,224,160,.9)}
+
+  .result{
+    display:flex;flex-wrap:wrap;gap:8px;margin-bottom:11px;font-family:var(--mono);font-size:10px;
+  }
+  .chip{padding:3px 8px;border-radius:5px;letter-spacing:.04em;animation:chipIn .35s ease}
+  .chip.neg{background:rgba(255,84,112,.16);color:#ff96a8;border:1px solid rgba(255,84,112,.35)}
+  .chip.pos{background:rgba(76,224,160,.14);color:#7dffd4;border:1px solid rgba(76,224,160,.35)}
+  .chip.art{background:rgba(120,200,255,.16);color:#9fd4ff;border:1px solid rgba(120,200,255,.4)}
+  @keyframes chipIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* ---------- overlay ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;
+    background:radial-gradient(ellipse at 50% 40%,rgba(8,20,50,.82),rgba(2,4,10,.96));
+    backdrop-filter:blur(9px);
+    opacity:0;pointer-events:none;transition:opacity .4s;
+  }
+  .overlay.show{opacity:1;pointer-events:auto}
+
+  .modal{
+    width:min(560px,100%);text-align:center;
+    border:1px solid rgba(100,170,255,.3);border-radius:20px;
+    background:linear-gradient(180deg,rgba(14,28,58,.95),rgba(5,10,22,.96));
+    padding:34px 34px 30px;
+    box-shadow:0 40px 100px -30px rgba(0,0,0,1),0 0 90px -30px rgba(60,140,255,.6),inset 0 1px 0 rgba(140,200,255,.14);
+    transform:translateY(14px) scale(.97);transition:transform .45s cubic-bezier(.2,1.2,.4,1);
+  }
+  .overlay.show .modal{transform:none}
+
+  .modal .kicker{font-size:9.5px;letter-spacing:.34em;color:#5b78a3;margin-bottom:12px;text-transform:uppercase}
+  .modal h1{font-size:31px;letter-spacing:.16em;font-weight:600;color:#eaf4ff;margin-bottom:6px;text-shadow:0 0 40px rgba(90,180,255,.6)}
+  .modal .sub{font-size:11.5px;letter-spacing:.18em;color:#6f88ab;text-transform:uppercase;margin-bottom:22px}
+  .modal p.lead{font-size:13px;line-height:1.7;color:#a7bcd9;margin-bottom:18px}
+  .modal ul{list-style:none;text-align:left;display:flex;flex-direction:column;gap:9px;margin-bottom:24px}
+  .modal li{font-size:11.5px;line-height:1.5;color:#8fa6c8;display:flex;gap:10px;align-items:flex-start}
+  .modal li b{color:#c7dcf8;font-weight:600}
+  .modal li .ic{color:#4ea8ff;flex:none;font-size:11px;margin-top:1px}
+
+  .btn-primary{
+    cursor:pointer;font-family:inherit;width:100%;
+    padding:14px;border-radius:11px;font-size:12px;letter-spacing:.22em;font-weight:700;
+    color:#02121f;text-transform:uppercase;
+    background:linear-gradient(135deg,#6fd4ff,#3f8dff);
+    border:none;transition:.2s;
+    box-shadow:0 12px 34px -12px rgba(80,170,255,.9);
+  }
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:0 18px 42px -12px rgba(110,200,255,1);filter:brightness(1.08)}
+  .btn-primary:active{transform:translateY(0) scale(.99)}
+
+  .score-big{font-family:var(--mono);font-size:52px;font-weight:700;color:#bfe4ff;letter-spacing:.02em;line-height:1;text-shadow:0 0 50px rgba(90,180,255,.75);margin:6px 0 4px}
+  .rank{
+    display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;
+    font-size:26px;font-weight:700;font-family:var(--mono);margin-bottom:14px;
+    border:2px solid;animation:pop .5s cubic-bezier(.2,1.6,.4,1);
+  }
+  .rank.S{color:#ffd76a;border-color:#ffd76a;box-shadow:0 0 40px rgba(255,215,106,.6);background:rgba(255,215,106,.1)}
+  .rank.A{color:#7dffd4;border-color:#4ce0a0;box-shadow:0 0 36px rgba(76,224,160,.5);background:rgba(76,224,160,.1)}
+  .rank.B{color:#9fd4ff;border-color:#4ea8ff;box-shadow:0 0 32px rgba(78,168,255,.5);background:rgba(78,168,255,.1)}
+  .rank.C{color:#c2a3ff;border-color:#b06bff;box-shadow:0 0 30px rgba(176,107,255,.4);background:rgba(176,107,255,.1)}
+  .rank.D{color:#8b9cb5;border-color:#5d6f8a;box-shadow:0 0 24px rgba(120,140,170,.3);background:rgba(120,140,170,.08)}
+
+  .modal .fail h1{color:#ff8fa3;text-shadow:0 0 40px rgba(255,84,112,.6)}
+  .reason{font-size:12px;color:#8fa6c8;line-height:1.6;margin-bottom:20px;padding:12px;border-radius:10px;background:rgba(255,84,112,.08);border:1px solid rgba(255,84,112,.22)}
+
+  .breakdown{display:flex;flex-direction:column;gap:7px;margin:20px 0 24px;text-align:left}
+  .breakdown div{display:flex;justify-content:space-between;font-size:11.5px;color:#8fa6c8;padding-bottom:7px;border-bottom:1px solid rgba(96,158,255,.1)}
+  .breakdown div:last-child{border:none;padding-bottom:0}
+  .breakdown b{font-family:var(--mono);color:#c7dcf8}
+
+  /* ---------- warp ---------- */
+  .warp{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:0;transition:opacity .22s;
+    background:radial-gradient(circle at 50% 50%,rgba(180,230,255,.85),rgba(60,130,255,.3) 34%,transparent 66%)}
+  .warp.on{opacity:1}
+
+  /* ---------- responsive ---------- */
+  @media (max-width:1080px){
+    main{grid-template-columns:minmax(0,1fr) 250px}
+    .brand{min-width:0}
+    .brand p{display:none}
+    .res{width:130px}
+  }
+  @media (max-width:840px){
+    body{overflow:auto}
+    .app{height:auto;min-height:100%}
+    main{grid-template-columns:1fr;grid-template-rows:auto auto}
+    .map-wrap{height:52vh;min-height:340px}
+    .side{flex-direction:row;flex-wrap:wrap}
+    .side .card{flex:1;min-width:220px}
+    .hud{flex-wrap:wrap;gap:14px}
+    .resources{order:3;width:100%}
+  }
+  @media (max-height:720px){
+    .panel{min-height:150px}
+    .app{gap:9px;padding:10px 14px 12px}
+  }
+</style>
+</head>
+<body>
+
+<div class="nebula"></div>
+<div class="grid"></div>
+<div id="stars"></div>
+<div class="warp" id="warp"></div>
+
+<div class="app">
+
+  <header class="hud">
+    <div class="brand">
+      <div class="logo">✦</div>
+      <div>
+        <h1>SPACE EXPLORER</h1>
+        <p>Deep Range Expedition · Sector 7</p>
+      </div>
+    </div>
+
+    <div class="resources">
+      <div class="res" data-res="fuel">
+        <div class="res-top"><span class="res-name">FUEL</span><span class="res-val" id="val-fuel">100</span></div>
+        <div class="bar"><i id="bar-fuel" style="width:100%"></i></div>
+      </div>
+      <div class="res" data-res="oxygen">
+        <div class="res-top"><span class="res-name">OXYGEN</span><span class="res-val" id="val-oxygen">100</span></div>
+        <div class="bar"><i id="bar-oxygen" style="width:100%"></i></div>
+      </div>
+      <div class="res" data-res="energy">
+        <div class="res-top"><span class="res-name">ENERGY</span><span class="res-val" id="val-energy">100</span></div>
+        <div class="bar"><i id="bar-energy" style="width:100%"></i></div>
+      </div>
+    </div>
+
+    <div class="turn" id="turnBox">
+      <span class="turn-label">TURN</span>
+      <span class="turn-val"><b id="turnNow">1</b><em>/10</em></span>
+    </div>
+
+    <button class="btn-restart" id="btnRestart">Restart</button>
+  </header>
+
+  <main>
+    <section class="map-wrap">
+      <svg id="map" viewBox="0 0 900 540" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <radialGradient id="g-start" cx="32%" cy="28%" r="78%">
+            <stop offset="0%" stop-color="#e8f6ff"/>
+            <stop offset="38%" stop-color="#6fb6ee"/>
+            <stop offset="78%" stop-color="#1f5b96"/>
+            <stop offset="100%" stop-color="#0a2038"/>
+          </radialGradient>
+          <radialGradient id="g-volcano" cx="32%" cy="26%" r="80%">
+            <stop offset="0%" stop-color="#ffe0b0"/>
+            <stop offset="34%" stop-color="#ff7a2e"/>
+            <stop offset="72%" stop-color="#a32b06"/>
+            <stop offset="100%" stop-color="#3d0d00"/>
+          </radialGradient>
+          <radialGradient id="g-ocean" cx="32%" cy="26%" r="80%">
+            <stop offset="0%" stop-color="#d4fbff"/>
+            <stop offset="34%" stop-color="#2fc2e0"/>
+            <stop offset="74%" stop-color="#0a5f8c"/>
+            <stop offset="100%" stop-color="#032235"/>
+          </radialGradient>
+          <radialGradient id="g-glacier" cx="32%" cy="26%" r="80%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="40%" stop-color="#a9dcff"/>
+            <stop offset="78%" stop-color="#3c78a8"/>
+            <stop offset="100%" stop-color="#122c44"/>
+          </radialGradient>
+          <radialGradient id="g-forest" cx="32%" cy="26%" r="80%">
+            <stop offset="0%" stop-color="#e2ffc4"/>
+            <stop offset="36%" stop-color="#4cd07a"/>
+            <stop offset="74%" stop-color="#136b3c"/>
+            <stop offset="100%" stop-color="#04220f"/>
+          </radialGradient>
+          <radialGradient id="g-ruins" cx="32%" cy="26%" r="80%">
+            <stop offset="0%" stop-color="#ffe7ad"/>
+            <stop offset="34%" stop-color="#b979ff"/>
+            <stop offset="74%" stop-color="#4a1d80"/>
+            <stop offset="100%" stop-color="#180630"/>
+          </radialGradient>
+          <radialGradient id="sheen" cx="30%" cy="22%" r="60%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity=".5"/>
+            <stop offset="55%" stop-color="#ffffff" stop-opacity=".06"/>
+            <stop offset="100%" stop-color="#000000" stop-opacity=".28"/>
+          </radialGradient>
+          <filter id="softGlow" x="-70%" y="-70%" width="240%" height="240%">
+            <feGaussianBlur stdDeviation="9" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <g class="routes" id="routes"></g>
+
+        <!-- NOVA BASE -->
+        <g class="planet" data-id="start" data-x="450" data-y="432" data-r="38" transform="translate(450,432)">
+          <circle class="halo" r="38" stroke-width="2"/>
+          <circle class="body" r="38" fill="url(#g-start)"/>
+          <circle r="21" fill="none" stroke="#bfe8ff" stroke-width="1.5" opacity=".7"/>
+          <circle r="11" fill="none" stroke="#9fdcff" stroke-width="1.3" opacity=".85"/>
+          <circle r="3.8" fill="#e8f8ff"/>
+          <path d="M-38 5 A38 38 0 0 0 38 5" fill="none" stroke="#7fd0ff" stroke-width="1" opacity=".45"/>
+          <circle class="sheen" r="38" fill="url(#sheen)"/>
+          <circle class="ring" r="48"/>
+          <g class="art-mark" transform="translate(33,-33)"><circle r="7"/><text y="3.5">✓</text></g>
+          <text class="label" y="56">NOVA BASE</text>
+          <text class="sub" y="69">HOMEWORLD</text>
+        </g>
+
+        <!-- IGNIS -->
+        <g class="planet" data-id="volcano" data-x="142" data-y="330" data-r="44" transform="translate(142,330)">
+          <circle class="halo" r="44" stroke-width="2"/>
+          <circle class="body" r="44" fill="url(#g-volcano)"/>
+          <ellipse cx="-12" cy="-13" rx="14.5" ry="8.5" fill="#4a0f00" opacity=".55"/>
+          <ellipse cx="13" cy="6" rx="12" ry="7" fill="#4a0f00" opacity=".5"/>
+          <ellipse cx="-6" cy="23" rx="9.7" ry="5.5" fill="#4a0f00" opacity=".4"/>
+          <path d="M-29 7 Q -10 19 4 5 T 33 -10" stroke="#ffcf6a" stroke-width="2.4" fill="none" opacity=".9" stroke-linecap="round"/>
+          <path d="M-19 -24 Q -7 -15 -17 -2" stroke="#ffb347" stroke-width="1.7" fill="none" opacity=".6" stroke-linecap="round"/>
+          <circle class="sheen" r="44" fill="url(#sheen)"/>
+          <circle class="ring" r="54"/>
+          <g class="art-mark" transform="translate(38,-38)"><circle r="7"/><text y="3.5">✓</text></g>
+          <text class="label" y="62">IGNIS</text>
+          <text class="sub" y="75">VOLCANIC</text>
+        </g>
+
+        <!-- AQUARIA -->
+        <g class="planet" data-id="ocean" data-x="758" data-y="330" data-r="44" transform="translate(758,330)">
+          <circle class="halo" r="44" stroke-width="2"/>
+          <circle class="body" r="44" fill="url(#g-ocean)"/>
+          <path d="M-34 -10 Q -17 -22 0 -10 T 34 -10" stroke="#b8f6ff" stroke-width="2.8" fill="none" opacity=".55" stroke-linecap="round"/>
+          <path d="M-32 7 Q -15 -4 2 7 T 36 7" stroke="#b8f6ff" stroke-width="2.4" fill="none" opacity=".4" stroke-linecap="round"/>
+          <path d="M-24 23 Q -10 13 5 23 T 29 22" stroke="#b8f6ff" stroke-width="1.9" fill="none" opacity=".28" stroke-linecap="round"/>
+          <ellipse cx="-11" cy="-18" rx="11" ry="6" fill="#d8ffff" opacity=".3"/>
+          <circle class="sheen" r="44" fill="url(#sheen)"/>
+          <circle class="ring" r="54"/>
+          <g class="art-mark" transform="translate(38,-38)"><circle r="7"/><text y="3.5">✓</text></g>
+          <text class="label" y="62">AQUARIA</text>
+          <text class="sub" y="75">OCEANIC</text>
+        </g>
+
+        <!-- CRYOS -->
+        <g class="planet" data-id="glacier" data-x="272" data-y="172" data-r="42" transform="translate(272,172)">
+          <circle class="halo" r="42" stroke-width="2"/>
+          <circle class="body" r="42" fill="url(#g-glacier)"/>
+          <path d="M-22 -25 L-5 -7 L-17 10 L-32 -2 Z" fill="#ffffff" opacity=".55"/>
+          <path d="M7 -27 L22 -10 L10 7 L-2 -7 Z" fill="#ffffff" opacity=".45"/>
+          <path d="M-5 15 L10 25 L-2 32 L-15 22 Z" fill="#ffffff" opacity=".35"/>
+          <circle cx="17" cy="17" r="6" fill="#ffffff" opacity=".3"/>
+          <circle class="sheen" r="42" fill="url(#sheen)"/>
+          <circle class="ring" r="52"/>
+          <g class="art-mark" transform="translate(36,-36)"><circle r="7"/><text y="3.5">✓</text></g>
+          <text class="label" y="60">CRYOS</text>
+          <text class="sub" y="73">GLACIAL</text>
+        </g>
+
+        <!-- VERDANT -->
+        <g class="planet" data-id="forest" data-x="628" data-y="172" data-r="42" transform="translate(628,172)">
+          <circle class="halo" r="42" stroke-width="2"/>
+          <circle class="body" r="42" fill="url(#g-forest)"/>
+          <path d="M-25 -10 Q -12 -25 5 -17 Q 22 -10 20 5 Q 17 20 -2 20 Q -22 20 -25 -10 Z" fill="#0d5c33" opacity=".55"/>
+          <circle cx="-7" cy="-2" r="5.5" fill="#9dffbe" opacity=".7"/>
+          <circle cx="10" cy="7" r="4.2" fill="#9dffbe" opacity=".55"/>
+          <circle cx="-14" cy="12" r="3.2" fill="#9dffbe" opacity=".45"/>
+          <circle cx="15" cy="-12" r="2.7" fill="#9dffbe" opacity=".4"/>
+          <circle class="sheen" r="42" fill="url(#sheen)"/>
+          <circle class="ring" r="52"/>
+          <g class="art-mark" transform="translate(36,-36)"><circle r="7"/><text y="3.5">✓</text></g>
+          <text class="label" y="60">VERDANT</text>
+          <text class="sub" y="73">FOREST</text>
+        </g>
+
+        <!-- ECHO -->
+        <g class="planet" data-id="ruins" data-x="450" data-y="80" data-r="40" transform="translate(450,80)">
+          <circle class="halo" r="40" stroke-width="2"/>
+          <circle class="body" r="40" fill="url(#g-ruins)"/>
+          <circle r="17.5" fill="none" stroke="#ffe7ad" stroke-width="1.3" opacity=".55"/>
+          <circle r="8.8" fill="none" stroke="#ffe7ad" stroke-width="1.3" opacity=".75"/>
+          <path d="M-30 0 L30 0 M0 -30 L0 30" stroke="#ffe7ad" stroke-width=".9" opacity=".3"/>
+          <path d="M-20 20 L-7.5 5 L2.5 17.5 L17.5 -2.5" stroke="#ffd76a" stroke-width="1.7" fill="none" opacity=".7" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="3.2" fill="#fff2c8"/>
+          <circle class="sheen" r="40" fill="url(#sheen)"/>
+          <circle class="ring" r="50"/>
+          <g class="art-mark" transform="translate(34,-34)"><circle r="7"/><text y="3.5">✓</text></g>
+          <text class="label" y="58">ECHO</text>
+          <text class="sub" y="71">RUINS</text>
+        </g>
+
+        <g id="shipLayer" style="transform:translate(450px,370px)">
+          <g id="ship">
+            <circle r="17" fill="rgba(110,210,255,.16)"/>
+            <circle r="11.5" fill="rgba(150,230,255,.24)"/>
+            <path d="M0 -9.5 L7 6.5 L0 3 L-7 6.5 Z" fill="#dff4ff" stroke="#6fd0ff" stroke-width=".9"/>
+            <circle r="1.9" cy="1.6" fill="#4ea8ff"/>
+          </g>
+        </g>
+      </svg>
+
+      <div class="route-info" id="routeInfo">Select a highlighted planet to plot a course</div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <div class="card-head"><span>MISSION OBJECTIVES</span><span class="cnt" id="objCount">0/3</span></div>
+        <div class="obj" id="objArt"><span class="dot"></span><span>Recover <b>3 exploration artifacts</b> <span class="num" id="artNum">(0/3)</span></span></div>
+        <div class="obj" id="objHome"><span class="dot"></span><span>Return safely to <b>Nova Base</b></span></div>
+        <div class="obj" id="objTime"><span class="dot"></span><span>Finish within <b>10 turns</b> <span class="num" id="turnNum">(10 left)</span></span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span>ARTIFACTS</span><span class="cnt" id="artCount">0 / 5</span></div>
+        <div class="artifacts" id="artifactSlots"></div>
+        <div class="art-names" id="artifactNames"></div>
+      </div>
+
+      <div class="card" style="flex:none">
+        <div class="card-head"><span>SHIP STATUS</span></div>
+        <div class="stat-row"><span>Location</span><b id="statLoc">Nova Base</b></div>
+        <div class="stat-row"><span>Turns remaining</span><b id="statTurns">10</b></div>
+        <div class="stat-row"><span>Planets charted</span><b id="statChart">0 / 5</b></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="panel">
+    <div class="panel-head">
+      <span class="panel-tag" id="eventTag">STANDBY</span>
+      <h2 id="eventTitle">Select a destination</h2>
+    </div>
+    <div class="panel-body">
+      <p id="eventText" class="idle">Your ship is docked at Nova Base. Highlighted planets are within jump range — select one to begin the expedition.</p>
+      <div class="result" id="resultChips"></div>
+      <div class="choices" id="choices"></div>
+    </div>
+  </footer>
+</div>
+
+<div class="overlay show" id="overlay">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* =========================================================
+     DATA
+     ========================================================= */
+
+  const PLANETS = {
+    start:   { name:'Nova Base', sub:'HOMEWORLD', x:450, y:432, r:38 },
+    volcano: { name:'Ignis',     sub:'VOLCANIC',  x:142, y:330, r:44 },
+    ocean:   { name:'Aquaria',   sub:'OCEANIC',   x:758, y:330, r:44 },
+    glacier: { name:'Cryos',     sub:'GLACIAL',   x:272, y:172, r:42 },
+    forest:  { name:'Verdant',   sub:'FOREST',    x:628, y:172, r:42 },
+    ruins:   { name:'Echo',      sub:'RUINS',     x:450, y:80,  r:40 }
+  };
+
+  const EDGES = [
+    { a:'start',   b:'volcano', cost:{ fuel:8,  oxygen:5, energy:4 } },
+    { a:'start',   b:'ocean',   cost:{ fuel:8,  oxygen:5, energy:4 } },
+    { a:'volcano', b:'glacier', cost:{ fuel:9,  oxygen:6, energy:5 } },
+    { a:'glacier', b:'forest',  cost:{ fuel:8,  oxygen:5, energy:4 } },
+    { a:'glacier', b:'ruins',   cost:{ fuel:10, oxygen:7, energy:5 } },
+    { a:'ruins',   b:'forest',  cost:{ fuel:10, oxygen:7, energy:5 } },
+    { a:'forest',  b:'ocean',   cost:{ fuel:9,  oxygen:6, energy:5 } }
+  ];
+
+  const ARTIFACTS = {
+    obsidian:{ name:'Obsidian Core',    icon:'◈', from:'Ignis' },
+    cryo:    { name:'Cryo Seed Vault',  icon:'❄', from:'Cryos' },
+    log:     { name:"Starfarer's Log",  icon:'✦', from:'Echo' },
+    genome:  { name:'Verdant Genome',   icon:'❖', from:'Verdant' },
+    relic:   { name:'Abyssal Relic',    icon:'◉', from:'Aquaria' }
+  };
+
+  const ARTIFACT_ORDER = ['obsidian','cryo','log','genome','relic'];
+
+  /* --- event library: index 0 is always the artifact opportunity --- */
+  const EVENTS = {
+    start: [
+      {
+        tag:'RESUPPLY', title:'Dock at Nova Base',
+        text:'The gantries swing out to meet your hull. Crews stand by with hoses and fresh cells — but every minute docked is a minute the sector map goes stale.',
+        options:[
+          { label:'Full resupply', cost:{}, gain:{ fuel:16, oxygen:12, energy:10 },
+            result:'Tanks topped, seals re-pressed, cells charged. You launch again with a full manifest.' },
+          { label:'Splash and go', cost:{}, gain:{ fuel:6, oxygen:4 },
+            result:'A quick top-off and one patched seal. Barely enough — but the clock is running.' }
+        ]
+      }
+    ],
+
+    volcano: [
+      {
+        tag:'ANOMALY', title:'Obsidian Vault',
+        text:'A river of molten rock cuts across the landing zone. Beneath the cooling crust, an obsidian vault hums with trapped energy — sealed, deliberate, and very old.',
+        options:[
+          { label:'Flood the vents with coolant', cost:{ oxygen:16, energy:12 }, gain:{ artifact:'obsidian' },
+            result:'Steam erupts across the plain. The crust splits open and the Obsidian Core slides free — hot to the touch, humming softly in your glove.' },
+          { label:'Tap the magma chamber', cost:{ oxygen:6 }, gain:{ energy:20 },
+            result:'You run a thermal line down into the chamber. The cells drink deep and come back full.' },
+          { label:'Hold high orbit', cost:{ fuel:5 }, gain:{},
+            result:'You burn a little fuel to hold station. The vault stays sealed, and so does your curiosity.' }
+        ]
+      },
+      {
+        tag:'SURGE', title:'Geothermal Surge',
+        text:'The ground trembles in a slow, building rhythm. A geothermal surge is coming — dangerous to ride out, but rich enough to fill every cell you have.',
+        options:[
+          { label:'Anchor the collector and ride it out', cost:{ oxygen:10 }, gain:{ energy:26 },
+            result:'The rig shudders violently, alarms screaming — then holds. Your reserves surge past the redline.' },
+          { label:'Emergency ascent', cost:{ fuel:8 }, gain:{},
+            result:'You lift off early, burning fuel to climb clear. The surge breaks beneath you, unexploited.' },
+          { label:'Vent pressure into the rock', cost:{ oxygen:4, energy:6 }, gain:{ fuel:10 },
+            result:'Controlled venting stabilizes the site — and cracks open a hydrogen pocket your drills can tap.' }
+        ]
+      },
+      {
+        tag:'HAZARD', title:'Ash Storm',
+        text:'A wall of superheated ash rolls across the plain, shredding visibility to nothing and scouring the hull plate by plate.',
+        options:[
+          { label:'Push through the storm', cost:{ fuel:9, oxygen:8 }, risky:true, risk:{ p:0.5, failCost:{ oxygen:10 } },
+            gain:{ energy:12 },
+            failText:'The intake chokes on ash and the scrubbers jam. You clear the storm, but the air in here is thinner than it was.',
+            result:'You thread the storm on instruments alone and come out the other side with a pocket of ionized gas in the scoops.' },
+          { label:'Shelter behind the ridge', cost:{ oxygen:9, energy:5 }, gain:{},
+            result:'You set down in the lee of a basalt ridge and wait three hours for the sky to clear.' }
+        ]
+      }
+    ],
+
+    glacier: [
+      {
+        tag:'DERELICT', title:'Frozen Derelict',
+        text:'A colony ship lies half-buried in the ice, hull split open by a century of frost. Something inside is still drawing power.',
+        options:[
+          { label:'Cut through to the cryo bay', cost:{ oxygen:12, energy:14 }, gain:{ artifact:'cryo' },
+            result:'The hatch gives way with a shriek of frozen metal. Inside, a Cryo Seed Vault — intact, still cold, still alive.' },
+          { label:'Strip the fuel cells', cost:{ oxygen:5 }, gain:{ fuel:16 },
+            result:'You salvage the derelict\'s reserve cells. Crude, unstable, but it burns.' },
+          { label:'Log the wreck and leave', cost:{ oxygen:4 }, gain:{ energy:8 },
+            result:'You take long-range scans and let the ice keep its secrets. The reactor gives you one last gift on the way out.' }
+        ]
+      },
+      {
+        tag:'SURVEY', title:'Ice Core Sample',
+        text:'Radar shows a pristine ice core two kilometres down — a sealed record of this world\'s ancient atmosphere.',
+        options:[
+          { label:'Drill deep for the core', cost:{ energy:16 }, gain:{ oxygen:22 },
+            result:'The core comes up clean. Its trapped atmosphere is breathable — you top off the tanks from a world that died long ago.' },
+          { label:'Melt surface ice for water', cost:{ energy:6 }, gain:{ oxygen:12 },
+            result:'Slow work, but the electrolysis rig gives you a steady trickle of oxygen.' },
+          { label:'Skip the drilling', cost:{ fuel:4 }, gain:{},
+            result:'You leave the core where it lies and burn a little fuel repositioning for the next jump.' }
+        ]
+      },
+      {
+        tag:'HAZARD', title:'Whiteout',
+        text:'A whiteout swallows the horizon. Navigation is blind, the hull is bleeding heat, and the ice beneath you is singing.',
+        options:[
+          { label:'Navigate by inertial guidance', cost:{ fuel:10, energy:8 }, risky:true, risk:{ p:0.55, failCost:{ fuel:8 } },
+            gain:{ oxygen:6 },
+            failText:'The gyros drift in the cold. You fly a long, blind arc before the horizon returns — and the tanks are lighter for it.',
+            result:'Dead reckoning holds. You break out of the whiteout exactly where the map said you would be.' },
+          { label:'Shelter and wait it out', cost:{ oxygen:9, energy:5 }, gain:{},
+            result:'You bury the ship to the wings and wait. Six hours later the wind drops and the stars come back.' }
+        ]
+      }
+    ],
+
+    ruins: [
+      {
+        tag:'ANOMALY', title:'Alien Monolith',
+        text:'A black monolith rises from the dust, its surface etched with a star map that predates every known civilisation. It is warm to the touch.',
+        options:[
+          { label:'Interface with the monolith', cost:{ oxygen:10, energy:16 }, gain:{ artifact:'log' },
+            result:'The glyphs ignite one ring at a time. A Starfarer\'s Log pours into your systems — coordinates, names, and a warning you cannot yet read.' },
+          { label:'Widen the scan perimeter', cost:{ energy:8 }, gain:{ fuel:12 },
+            result:'The ruins conceal a sealed fuel cache, still volatile after millennia. You take what you can carry.' },
+          { label:'Photograph and withdraw', cost:{ oxygen:4 }, gain:{},
+            result:'You record everything and touch nothing. Some doors are better left closed.' }
+        ]
+      },
+      {
+        tag:'CACHE', title:'Crystalline Data Cache',
+        text:'Beneath the sand, a crystalline data cache still flickers with power. Whatever it was built to remember, it has not stopped remembering.',
+        options:[
+          { label:'Drain the cache', cost:{ oxygen:8 }, gain:{ energy:24 },
+            result:'You siphon the cache dry. Your cells glow brighter than they have in days.' },
+          { label:'Leave it sealed', cost:{ fuel:4 }, gain:{},
+            result:'You mark the site and move on. The cache keeps its memories a while longer.' }
+        ]
+      },
+      {
+        tag:'HOSTILE', title:'Guardian Drone',
+        text:'A guardian drone unfolds from the rubble, weapons hot. It demands a password in a language that has been dead for ten thousand years.',
+        options:[
+          { label:'Broadcast the monolith glyphs', cost:{ energy:12 }, risky:true, risk:{ p:0.6, failCost:{ oxygen:14 } },
+            gain:{ fuel:14, oxygen:8 },
+            failText:'The drone rejects the glyphs and opens fire. You take a hit breaking atmosphere — the hull holds, barely.',
+            result:'The drone recognises the glyphs, powers down, and transfers a fuel ration as if completing an old order.' },
+          { label:'Fight it off', cost:{ fuel:12, oxygen:10 }, gain:{ energy:16 },
+            result:'You win the exchange. The drone\'s core is worth salvaging once the smoke clears.' },
+          { label:'Retreat to the ship', cost:{ fuel:6 }, gain:{},
+            result:'You pull back before it closes the distance. The ruins keep their guardian.' }
+        ]
+      }
+    ],
+
+    forest: [
+      {
+        tag:'BIOME', title:'Bioluminescent Grove',
+        text:'A grove of towering bioluminescent trees pulses in slow rhythm, breathing oxygen into the dark. The air here is thick, alive, and sweet.',
+        options:[
+          { label:'Harvest a living seed', cost:{ oxygen:8, energy:14 }, gain:{ artifact:'genome' },
+            result:'A seed pod the size of your fist comes free, warm and faintly glowing. The Verdant Genome is yours.' },
+          { label:'Refill from the canopy', cost:{ energy:6 }, gain:{ oxygen:24 },
+            result:'You filter the grove\'s output straight into the tanks. Clean, rich, breathable.' },
+          { label:'Sample and go', cost:{ fuel:4 }, gain:{},
+            result:'You take readings and leave the grove undisturbed. It keeps breathing behind you.' }
+        ]
+      },
+      {
+        tag:'BIOME', title:'Spore Bloom',
+        text:'Drifting spores cling to the hull and begin digesting the seals. Beautiful, and quietly eating your ship.',
+        options:[
+          { label:'Collect the spores for study', cost:{ oxygen:7 }, gain:{ energy:12, fuel:8 },
+            result:'Sealed in a sample jar, the spores turn out to be a potent biofuel. Your engines will thank you.' },
+          { label:'Burn them off the hull', cost:{ energy:10 }, gain:{},
+            result:'You run a hard burn across the plating. The spores crisp away, and so does a chunk of your reserves.' },
+          { label:'Seal the vents and wait', cost:{ oxygen:5 }, gain:{},
+            result:'You button up and let the bloom pass. Cheap, if you do not count the time.' }
+        ]
+      },
+      {
+        tag:'HOSTILE', title:'Predator Stalker',
+        text:'Something large is pacing you through the undergrowth. It has been there for twenty minutes, and it is getting closer.',
+        options:[
+          { label:'Stand your ground and fire a flare', cost:{ energy:9 }, risky:true, risk:{ p:0.55, failCost:{ oxygen:12 } },
+            gain:{ fuel:10 },
+            failText:'The flare catches the canopy and the whole grove goes up. You run for the ship through burning air.',
+            result:'The flare blinds it and it breaks off. You spend the next hour harvesting what it left behind.' },
+          { label:'Sprint for the ship', cost:{ oxygen:11, energy:6 }, gain:{},
+            result:'You make the ramp with seconds to spare. The hatch seals behind you.' }
+        ]
+      }
+    ],
+
+    ocean: [
+      {
+        tag:'ANOMALY', title:'Sunken Reliquary',
+        text:'Sonar paints a structure on the seafloor — geometric, deliberate, and impossibly old. Something down there is still holding pressure.',
+        options:[
+          { label:'Dive to the reliquary', cost:{ oxygen:18, energy:12 }, gain:{ artifact:'relic' },
+            result:'Pressure creaks through the hull as you descend. The reliquary opens at your approach and the Abyssal Relic rises to meet you.' },
+          { label:'Harvest thermal vents', cost:{ oxygen:6 }, gain:{ energy:20 },
+            result:'You tap a vent field and the cells drink the heat. The sea boils politely around your intake.' },
+          { label:'Stay on the surface', cost:{ fuel:5 }, gain:{},
+            result:'You log the coordinates and keep your hull dry. The reliquary waits.' }
+        ]
+      },
+      {
+        tag:'SURVEY', title:'Tidal Forge',
+        text:'The tides here are driven by a captured moon, and the current carries more than water — isotopes, minerals, and a great deal of heat.',
+        options:[
+          { label:'Skim the current for isotopes', cost:{ fuel:6 }, gain:{ energy:16 },
+            result:'You drag a collection boom through the current and come up with a haul of charged isotopes.' },
+          { label:'Filter seawater for oxygen', cost:{ energy:8 }, gain:{ oxygen:20 },
+            result:'The electrolysis rig runs hot, but the tanks fill with clean oxygen.' }
+        ]
+      },
+      {
+        tag:'HAZARD', title:'Leviathan Shadow',
+        text:'A shadow longer than your ship glides beneath the waves. It is circling. It has been circling for a while now.',
+        options:[
+          { label:'Dive silent and hide', cost:{ oxygen:10, energy:6 }, risky:true, risk:{ p:0.6, failCost:{ oxygen:12 } },
+            gain:{ energy:10 },
+            failText:'It finds you in the trench. You claw your way back to the surface with the hull screaming and the tanks nearly dry.',
+            result:'You go dark and drift. After an hour the shadow loses interest and the sonar goes quiet.' },
+          { label:'Full burn for open sky', cost:{ fuel:14 }, gain:{},
+            result:'You clear the water in seconds. The shadow does not follow.' }
+        ]
+      }
+    ]
+  };
+
+  const MAX_TURNS = 10;
+  const NEED_ARTIFACTS = 3;
+
+  /* =========================================================
+     STATE
+     ========================================================= */
+
+  let state = null;
+  let shipPos = { x: 450, y: 391 };
+  let toastTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function shuffle(arr){
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function turnsLeft(){ return MAX_TURNS - (state.turn - 1); }
+
+  function edgeBetween(a, b){
+    return EDGES.find(e => (e.a === a && e.b === b) || (e.a === b && e.b === a)) || null;
+  }
+
+  function canAfford(cost){
+    return state.fuel >= (cost.fuel || 0)
+        && state.oxygen >= (cost.oxygen || 0)
+        && state.energy >= (cost.energy || 0);
+  }
+
+  function neighborsOf(id){
+    const out = [];
+    for (const e of EDGES){
+      if (e.a === id) out.push({ id: e.b, cost: e.cost });
+      else if (e.b === id) out.push({ id: e.a, cost: e.cost });
+    }
+    return out;
+  }
+
+  function affordableRoutes(){
+    return neighborsOf(state.at).filter(n => canAfford(n.cost));
+  }
+
+  /* =========================================================
+     BOOT
+     ========================================================= */
+
+  function makeStars(){
+    const el = $('stars');
+    let html = '';
+    for (let i = 0; i < 170; i++){
+      const s = (Math.random() * 1.9 + 0.4).toFixed(2);
+      html += '<i style="left:' + (Math.random() * 100).toFixed(2) + '%;top:' + (Math.random() * 100).toFixed(2) +
+              '%;width:' + s + 'px;height:' + s + 'px;animation-delay:' + (Math.random() * 6).toFixed(2) +
+              's;animation-duration:' + (3.5 + Math.random() * 4).toFixed(2) +
+              's;opacity:' + (0.3 + Math.random() * 0.7).toFixed(2) + '"></i>';
+    }
+    el.innerHTML = html;
+  }
+
+  function buildRoutes(){
+    const g = $('routes');
+    let html = '';
+    for (const e of EDGES){
+      const A = PLANETS[e.a], B = PLANETS[e.b];
+      html += '<line data-edge="' + e.a + '-' + e.b + '" x1="' + A.x + '" y1="' + A.y + '" x2="' + B.x + '" y2="' + B.y + '"' +
+              ' stroke="rgba(96,158,255,.22)" stroke-width="1.6" stroke-dasharray="4 6"/>';
+    }
+    g.innerHTML = html;
+  }
+
+  /* =========================================================
+     RENDER
+     ========================================================= */
+
+  function renderHUD(){
+    const map = { fuel:'fuel', oxygen:'oxygen', energy:'energy' };
+    for (const k in map){
+      const v = state[k];
+      const bar = $('bar-' + k);
+      const val = $('val-' + k);
+      bar.style.width = Math.max(0, Math.min(100, v)) + '%';
+      val.textContent = Math.max(0, Math.round(v));
+      const box = val.closest('.res');
+      box.classList.toggle('low', v <= 25);
+    }
+
+    const shown = Math.min(state.turn, MAX_TURNS);
+    $('turnNow').textContent = shown;
+    $('turnBox').classList.toggle('urgent', turnsLeft() <= 3 && !state.over);
+
+    const n = state.artifacts.size;
+    $('artNum').textContent = '(' + Math.min(n, NEED_ARTIFACTS) + '/' + NEED_ARTIFACTS + ')';
+    $('objCount').textContent = Math.min(n, NEED_ARTIFACTS) + '/' + NEED_ARTIFACTS;
+    $('objArt').classList.toggle('done', n >= NEED_ARTIFACTS);
+    $('objHome').classList.toggle('done', state.won === true);
+    $('objTime').classList.toggle('done', state.won === true);
+
+    $('turnNum').textContent = '(' + Math.max(0, turnsLeft()) + ' left)';
+    $('statTurns').textContent = Math.max(0, turnsLeft());
+    $('statLoc').textContent = PLANETS[state.at].name;
+    $('artCount').textContent = n + ' / 5';
+    $('statChart').textContent = state.visited.size - 1 + ' / 5';
+  }
+
+  function renderArtifacts(){
+    const slots = $('artifactSlots');
+    const names = $('artifactNames');
+    let sHtml = '', nHtml = '';
+    let any = false;
+
+    for (const id of ARTIFACT_ORDER){
+      const a = ARTIFACTS[id];
+      const has = state.artifacts.has(id);
+      if (has) any = true;
+      sHtml += '<div class="slot' + (has ? ' filled' : '') + '" title="' + a.name + '">' + (has ? a.icon : '·') + '</div>';
+      if (has) nHtml += '<div><span>' + a.icon + ' ' + a.name + '</span><span>' + a.from.toUpperCase() + '</span></div>';
+    }
+    if (!any) nHtml = '<div class="empty">No artifacts recovered yet</div>';
+
+    slots.innerHTML = sHtml;
+    names.innerHTML = nHtml;
+  }
+
+  function renderMap(){
+    const reachable = new Set();
+    if (!state.over && !state.dead && !state.pendingEvent){
+      for (const n of affordableRoutes()) reachable.add(n.id);
+    }
+    const dimming = !state.pendingEvent && !state.over && !state.dead;
+
+    document.querySelectorAll('.planet').forEach(el => {
+      const id = el.dataset.id;
+      el.classList.toggle('current', id === state.at);
+      el.classList.toggle('reachable', reachable.has(id));
+      el.classList.toggle('visited', state.visited.has(id) && id !== 'start');
+      el.classList.toggle('dim', dimming && id !== state.at && !reachable.has(id));
+    });
+
+    document.querySelectorAll('#routes line').forEach(line => {
+      const [a, b] = line.dataset.edge.split('-');
+      const active = (a === state.at && reachable.has(b)) || (b === state.at && reachable.has(a));
+      const isHere = a === state.at || b === state.at;
+      line.setAttribute('stroke', active ? 'rgba(120,215,255,.95)' : isHere ? 'rgba(96,158,255,.4)' : 'rgba(96,158,255,.16)');
+      line.setAttribute('stroke-width', active ? '2.4' : '1.6');
+      line.style.filter = active ? 'drop-shadow(0 0 6px rgba(110,210,255,.9))' : 'none';
+      if (active) line.removeAttribute('stroke-dasharray');
+      else line.setAttribute('stroke-dasharray', '4 6');
+    });
+  }
+
+  function moveShip(x, y, dur){
+    dur = (dur === undefined) ? 760 : dur;
+    const layer = $('shipLayer');
+    layer.style.transition = 'transform ' + dur + 'ms cubic-bezier(.45,0,.25,1)';
+    layer.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    shipPos = { x: x, y: y };
+  }
+
+  function placeShipAt(id){
+    const p = PLANETS[id];
+    shipPos = { x: p.x, y: p.y - p.r - 26 };
+    const layer = $('shipLayer');
+    layer.style.transition = 'none';
+    layer.style.transform = 'translate(' + shipPos.x + 'px,' + shipPos.y + 'px)';
+  }
+
+  function setRouteInfo(text, warn){
+    const el = $('routeInfo');
+    el.innerHTML = text;
+    el.classList.toggle('warn', !!warn);
+  }
+
+  function toast(html, warn){
+    setRouteInfo(html, warn);
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      if (!state.pendingEvent && !state.over){
+        setRouteInfo('Select a highlighted planet to plot a course');
+      }
+    }, 2600);
+  }
+
+  /* =========================================================
+     PANEL
+     ========================================================= */
+
+  function renderIdlePanel(){
+    $('eventTag').textContent = 'STANDBY';
+    $('eventTag').className = 'panel-tag';
+    $('eventTitle').textContent = 'Awaiting orders — ' + PLANETS[state.at].name;
+    const t = $('eventText');
+    t.className = 'idle';
+    t.textContent = state.at === 'start'
+      ? 'Your ship is docked at Nova Base. Highlighted planets are within jump range — select one to begin the expedition.'
+      : 'Survey complete. Highlighted planets are within jump range. Every jump costs fuel, oxygen, energy and one turn.';
+    $('resultChips').innerHTML = '';
+    $('choices').innerHTML = '';
+  }
+
+  function costChips(cost){
+    const parts = [];
+    if (cost.fuel) parts.push('-' + cost.fuel + ' FUEL');
+    if (cost.oxygen) parts.push('-' + cost.oxygen + ' O₂');
+    if (cost.energy) parts.push('-' + cost.energy + ' EN');
+    return parts.join('   ');
+  }
+
+  function startEvent(planetId){
+    const pool = state.pools[planetId];
+    let ev = null;
+
+    if (planetId === 'start'){
+      ev = EVENTS.start[0];
+    } else if (pool && pool.length){
+      ev = EVENTS[planetId][pool.shift()];
+    } else {
+      ev = {
+        tag:'SCAN', title:'Barren Sweep',
+        text:'Long-range scans find nothing new here. The planet has given up everything it intends to.',
+        options:[
+          { label:'Return to the ship', cost:{ oxygen:3 }, gain:{ energy:4 },
+            result:'You log an empty survey and top off a cell from the lander\'s reserve.' }
+        ]
+      };
+    }
+
+    state.pendingEvent = { ev: ev, planet: planetId };
+    $('eventTag').textContent = ev.tag;
+    $('eventTag').className = 'panel-tag' + (ev.tag === 'HAZARD' || ev.tag === 'HOSTILE' ? ' danger' : ev.tag === 'RESUPPLY' || ev.tag === 'BIOME' ? ' good' : '');
+    $('eventTitle').textContent = ev.title;
+
+    const t = $('eventText');
+    t.className = '';
+    t.textContent = ev.text;
+    $('resultChips').innerHTML = '';
+
+    const box = $('choices');
+    box.innerHTML = '';
+    ev.options.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'choice' + (opt.risky ? ' risky' : '');
+      const main = document.createElement('span');
+      main.className = 'c-main';
+      main.textContent = opt.label;
+      btn.appendChild(main);
+
+      const bits = [];
+      if (opt.cost && (opt.cost.fuel || opt.cost.oxygen || opt.cost.energy)) bits.push(costChips(opt.cost));
+      if (opt.risky) bits.push('⚠ RISK ' + Math.round(opt.risk.p * 100) + '%');
+      if (bits.length){
+        const sub = document.createElement('span');
+        sub.className = 'c-cost';
+        sub.textContent = bits.join('   ·   ');
+        btn.appendChild(sub);
+      }
+
+      btn.addEventListener('click', () => choose(i));
+      box.appendChild(btn);
+    });
+
+    renderMap();
+  }
+
+  function addChips(delta, failed, artifactId){
+    const box = $('resultChips');
+    box.innerHTML = '';
+    const order = [['fuel','FUEL'], ['oxygen','O₂'], ['energy','EN']];
+    for (const [k, label] of order){
+      const d = delta[k];
+      if (!d) continue;
+      const c = document.createElement('span');
+      c.className = 'chip ' + (d > 0 ? 'pos' : 'neg');
+      c.textContent = (d > 0 ? '+' : '') + d + ' ' + label;
+      box.appendChild(c);
+    }
+    if (artifactId){
+      const c = document.createElement('span');
+      c.className = 'chip art';
+      c.textContent = '◆ ARTIFACT: ' + ARTIFACTS[artifactId].name.toUpperCase();
+      box.appendChild(c);
+    }
+    if (failed){
+      const c = document.createElement('span');
+      c.className = 'chip neg';
+      c.textContent = '✕ CHECK FAILED';
+      box.appendChild(c);
+    }
+  }
+
+  function choose(index){
+    if (state.over || !state.pendingEvent) return;
+    const ev = state.pendingEvent.ev;
+    const opt = ev.options[index];
+    if (!opt) return;
+
+    const delta = { fuel: 0, oxygen: 0, energy: 0 };
+    const cost = opt.cost || {};
+    for (const k in cost) delta[k] -= cost[k];
+
+    let failed = false;
+    if (opt.risky && opt.risk){
+      failed = Math.random() > opt.risk.p;
+    }
+
+    let artifactId = null;
+    if (failed){
+      const fc = opt.risk.failCost || {};
+      for (const k in fc) delta[k] -= fc[k];
+    } else {
+      const gain = opt.gain || {};
+      for (const k of ['fuel','oxygen','energy']){
+        if (gain[k]) delta[k] += gain[k];
+      }
+      if (gain.artifact && !state.artifacts.has(gain.artifact)){
+        artifactId = gain.artifact;
+        state.artifacts.add(gain.artifact);
+      }
+    }
+
+    applyDelta(delta);
+
+    const t = $('eventText');
+    t.className = '';
+    t.textContent = failed
+      ? (opt.failText || (opt.risk && opt.risk.failText) || 'The attempt goes badly wrong.')
+      : opt.result;
+    addChips(delta, failed, artifactId);
+
+    // swap choices for continue
+    const box = $('choices');
+    box.innerHTML = '';
+    const btn = document.createElement('button');
+    btn.className = 'choice continue';
+    btn.textContent = 'CONTINUE';
+    btn.addEventListener('click', endEvent);
+    box.appendChild(btn);
+
+    renderHUD();
+    renderArtifacts();
+
+    if (state.dead){
+      setTimeout(() => gameOver(false, state.deadReason), 900);
+    }
+  }
+
+  function applyDelta(delta){
+    for (const k of ['fuel','oxygen','energy']){
+      if (!delta[k]) continue;
+      state[k] = Math.max(0, Math.min(100, state[k] + delta[k]));
+    }
+    for (const k of ['fuel','oxygen','energy']){
+      if (state[k] <= 0){
+        state.dead = true;
+        state.deadReason = 'Your ' + (k === 'fuel' ? 'fuel' : k === 'oxygen' ? 'oxygen' : 'energy') +
+          ' reserves hit zero' + (k === 'oxygen' ? ' — life support failed.' : '.');
+        break;
+      }
+    }
+  }
+
+  function endEvent(){
+    state.pendingEvent = null;
+    if (state.dead){ gameOver(false, state.deadReason); return; }
+
+    renderHUD();
+    renderArtifacts();
+    renderIdlePanel();
+    renderMap();
+    checkStranded();
+  }
+
+  /* =========================================================
+     ACTIONS
+     ========================================================= */
+
+  function tryTravel(toId){
+    if (state.over || state.busy) return;
+    if (state.pendingEvent){
+      toast('Resolve the current situation before plotting a new course', true);
+      return;
+    }
+    if (toId === state.at){
+      toast('You are already at <b>' + PLANETS[toId].name + '</b>');
+      return;
+    }
+
+    const edge = edgeBetween(state.at, toId);
+    if (!edge){
+      const el = document.querySelector('.planet[data-id="' + toId + '"]');
+      if (el){
+        el.classList.add('deny');
+        setTimeout(() => el.classList.remove('deny'), 420);
+      }
+      toast('No direct route from <b>' + PLANETS[state.at].name + '</b> to <b>' + PLANETS[toId].name + '</b>', true);
+      return;
+    }
+
+    if (!canAfford(edge.cost)){
+      toast('Insufficient reserves for that jump', true);
+      return;
+    }
+
+    state.busy = true;
+
+    // warp flash
+    const warp = $('warp');
+    warp.classList.add('on');
+    setTimeout(() => warp.classList.remove('on'), 240);
+
+    const target = PLANETS[toId];
+    moveShip(target.x, target.y - target.r - 24, 780);
+
+    applyDelta({
+      fuel: -(edge.cost.fuel || 0),
+      oxygen: -(edge.cost.oxygen || 0),
+      energy: -(edge.cost.energy || 0)
+    });
+
+    state.at = toId;
+    state.turn += 1;
+    state.visited.add(toId);
+    if (toId === 'start') state.everHome = true;
+
+    renderHUD();
+    renderMap();
+
+    if (state.dead){
+      setTimeout(() => { state.busy = false; gameOver(false, state.deadReason); }, 820);
+      return;
+    }
+
+    setTimeout(() => {
+      state.busy = false;
+
+      if (toId === 'start' && state.artifacts.size >= NEED_ARTIFACTS){
+        gameOver(true, '');
+        return;
+      }
+      if (state.turn > MAX_TURNS){
+        gameOver(false, 'The expedition window has closed. You are still in the black with the mission unfinished.');
+        return;
+      }
+
+      renderMap();
+      startEvent(toId);
+    }, 800);
+  }
+
+  function checkStranded(){
+    if (state.over || state.pendingEvent) return;
+    if (state.at === 'start' && state.artifacts.size >= NEED_ARTIFACTS) return;
+    if (state.turn > MAX_TURNS) return;
+    if (affordableRoutes().length === 0){
+      gameOver(false, 'Your reserves can no longer cover a single jump. The ship is stranded in deep space.');
+    }
+  }
+
+  /* =========================================================
+     GAME OVER / SCORE
+     ========================================================= */
+
+  function computeScore(won){
+    const res = state.fuel + state.oxygen + state.energy;
+    const tl = Math.max(0, turnsLeft());
+    const art = won ? state.artifacts.size * 250 : 0;
+    const bonus = won ? 800 : 0;
+    const resPts = res * 2;
+    const timePts = tl * 60;
+    return { total: art + bonus + resPts + timePts, art, bonus, resPts, timePts, res, tl };
+  }
+
+  function rankOf(score, won){
+    if (!won) return score >= 500 ? 'C' : 'D';
+    if (score >= 1900) return 'S';
+    if (score >= 1500) return 'A';
+    if (score >= 1100) return 'B';
+    return 'C';
+  }
+
+  function gameOver(won, reason){
+    if (state.over) return;
+    state.over = true;
+    state.won = won;
+
+    // put the command panel into a terminal state so nothing looks stale behind the modal
+    $('eventTag').textContent = won ? 'COMPLETE' : 'FAILED';
+    $('eventTag').className = 'panel-tag ' + (won ? 'good' : 'danger');
+    $('eventTitle').textContent = won ? 'Expedition complete — welcome home' : 'Expedition lost';
+    const pText = $('eventText');
+    pText.className = '';
+    pText.textContent = won
+      ? 'The Odyssey settles onto the pad at Nova Base with ' + state.artifacts.size +
+        ' artifacts in the hold. The fleet will have its answers.'
+      : reason;
+    $('resultChips').innerHTML = '';
+    $('choices').innerHTML = '';
+
+    const s = computeScore(won);
+    const rank = rankOf(s.total, won);
+
+    const modal = $('modal');
+    const title = won ? 'MISSION COMPLETE' : 'EXPEDITION LOST';
+    const kicker = won ? 'Expedition Report' : 'Signal Lost';
+
+    modal.innerHTML =
+      '<div class="kicker">' + kicker + '</div>' +
+      '<div class="rank ' + rank + '">' + rank + '</div>' +
+      '<h1>' + title + '</h1>' +
+      '<p class="sub">Sector 7 · ' + (won ? 'All objectives met' : 'Objectives failed') + '</p>' +
+      (won ? '' : '<div class="reason">' + reason + '</div>') +
+      '<div class="score-big">' + s.total.toLocaleString() + '</div>' +
+      '<p class="sub" style="margin-bottom:0">FINAL SCORE</p>' +
+      '<div class="breakdown">' +
+        '<div><span>Artifacts recovered</span><b>' + (won
+            ? state.artifacts.size + ' × 250 = ' + s.art
+            : state.artifacts.size + ' — lost in transit') + '</b></div>' +
+        '<div><span>Mission bonus</span><b>' + (s.bonus ? '+' + s.bonus : '—') + '</b></div>' +
+        '<div><span>Reserve resources (' + Math.round(s.res) + ')</span><b>' + s.resPts + '</b></div>' +
+        '<div><span>Turns remaining (' + s.tl + ')</span><b>' + s.timePts + '</b></div>' +
+        '<div><span>Planets charted</span><b>' + Math.max(0, state.visited.size - 1) + ' / 5</b></div>' +
+      '</div>' +
+      '<button class="btn-primary" id="btnAgain">Launch New Expedition</button>';
+
+    $('overlay').classList.add('show');
+    $('btnAgain').addEventListener('click', () => {
+      $('overlay').classList.remove('show');
+      newGame();
+    });
+
+    renderMap();
+    renderHUD();
+  }
+
+  /* =========================================================
+     NEW GAME
+     ========================================================= */
+
+  function newGame(){
+    state = {
+      fuel: 100,
+      oxygen: 100,
+      energy: 100,
+      turn: 1,
+      at: 'start',
+      artifacts: new Set(),
+      visited: new Set(['start']),
+      everHome: false,
+      pendingEvent: null,
+      busy: false,
+      over: false,
+      won: false,
+      dead: false,
+      deadReason: '',
+      pools: {}
+    };
+
+    // artifact event first, then the rest shuffled
+    for (const pid of ['volcano','glacier','ruins','forest','ocean']){
+      const rest = shuffle([1, 2]);
+      state.pools[pid] = [0].concat(rest);
+    }
+
+    placeShipAt('start');
+    $('overlay').classList.remove('show');
+    renderHUD();
+    renderArtifacts();
+    renderIdlePanel();
+    renderMap();
+    setRouteInfo('Select a highlighted planet to plot a course');
+  }
+
+  /* =========================================================
+     EVENTS
+     ========================================================= */
+
+  document.querySelectorAll('.planet').forEach(el => {
+    el.addEventListener('click', () => tryTravel(el.dataset.id));
+    el.addEventListener('mouseenter', () => {
+      const id = el.dataset.id;
+      if (id === state.at){
+        toast('You are currently at <b>' + PLANETS[id].name + '</b>');
+        return;
+      }
+      const edge = edgeBetween(state.at, id);
+      if (!edge){
+        toast('No direct route to <b>' + PLANETS[id].name + '</b>', true);
+        return;
+      }
+      if (!canAfford(edge.cost)){
+        toast('Insufficient reserves — needs ' + costChips(edge.cost), true);
+        return;
+      }
+      toast('JUMP TO <b>' + PLANETS[id].name.toUpperCase() + '</b> &nbsp;·&nbsp; ' + costChips(edge.cost) + ' &nbsp;·&nbsp; 1 TURN');
+    });
+  });
+
+  /* two-step restart so a stray click never wipes a run */
+  let restartArmed = false, restartTimer = null;
+  $('btnRestart').addEventListener('click', () => {
+    const btn = $('btnRestart');
+    if (state && !state.over && state.turn > 1 && !restartArmed){
+      restartArmed = true;
+      btn.textContent = 'Confirm?';
+      btn.style.color = '#ff9aac';
+      btn.style.borderColor = 'rgba(255,84,112,.6)';
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(() => {
+        restartArmed = false;
+        btn.textContent = 'Restart';
+        btn.style.color = '';
+        btn.style.borderColor = '';
+      }, 3000);
+      return;
+    }
+    restartArmed = false;
+    clearTimeout(restartTimer);
+    btn.textContent = 'Restart';
+    btn.style.color = '';
+    btn.style.borderColor = '';
+    newGame();
+  });
+
+  /* ---------- intro ---------- */
+  function showIntro(){
+    $('modal').innerHTML =
+      '<div class="kicker">Deep Range Expedition</div>' +
+      '<h1>SPACE EXPLORER</h1>' +
+      '<p class="sub">Sector 7 · Uncharted</p>' +
+      '<p class="lead">You command the survey ship <b>Odyssey</b>. Five worlds are in range of Nova Base, and each one is holding something the fleet needs.</p>' +
+      '<ul>' +
+        '<li><span class="ic">◈</span><span>Jump between <b>connected planets</b>. Each jump burns fuel, oxygen, energy and <b>one turn</b>.</span></li>' +
+        '<li><span class="ic">✦</span><span>Every arrival triggers an <b>event</b> with 2–3 decisions. Costs and rewards are shown on each option.</span></li>' +
+        '<li><span class="ic">◆</span><span>Recover at least <b>3 artifacts</b> from the five worlds.</span></li>' +
+        '<li><span class="ic">⌂</span><span>Return to <b>Nova Base</b> with the artifacts aboard, within <b>10 turns</b>.</span></li>' +
+        '<li><span class="ic">⚠</span><span>If <b>any</b> resource reaches zero, the expedition is lost.</span></li>' +
+      '</ul>' +
+      '<button class="btn-primary" id="btnBegin">Begin Expedition</button>';
+
+    $('overlay').classList.add('show');
+    $('btnBegin').addEventListener('click', () => {
+      $('overlay').classList.remove('show');
+      newGame();
+    });
+  }
+
+  /* ---------- init ---------- */
+  makeStars();
+  buildRoutes();
+  state = {
+    fuel:100, oxygen:100, energy:100, turn:1, at:'start',
+    artifacts:new Set(), visited:new Set(['start']), everHome:false,
+    pendingEvent:null, busy:false, over:false, won:false, dead:false, deadReason:'', pools:{}
+  };
+  placeShipAt('start');
+  renderHUD();
+  renderArtifacts();
+  renderIdlePanel();
+  renderMap();
+  showIntro();
+
+})();
+</script>
+</body>
+</html>
